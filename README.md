@@ -13,7 +13,8 @@ main by `.forgejo/workflows/test.yaml`.
 ## Where this lives
 
 The repository is hosted on Forgejo, which is where the continuous
-integration and the published documentation are:
+integration and the published documentation are. The GitHub mirror runs
+the tests on Windows as well, which the Forgejo runners cannot:
 
 ```sh
 git clone https://git.jcollie.dev/jeff/zig-datetime.git
@@ -321,10 +322,12 @@ the Windows path costs no network and no dependency at all;
 `zig build windowszones -Dwindowszones-xml=…` regenerates it when CLDR
 publishes a new release.
 
-The Windows path is not left to be right by inspection: CI cross-compiles
-the test suite to Windows and runs it under Wine, which is where
-`localKeyName` actually calls into Win32 and the name it returns is
-actually looked up. To do the same locally:
+The Windows path is not left to be right by inspection. The GitHub
+mirror runs the test suite on a Windows machine, with the timezone
+database compiled in by a zic built for Windows, and then again with the
+machine switched from UTC to a zone with daylight saving time. The
+Forgejo CI also cross-compiles the suite to Windows and runs it under
+Wine. To do the same locally:
 
 ```sh
 nix develop .#windows -c zig build test \

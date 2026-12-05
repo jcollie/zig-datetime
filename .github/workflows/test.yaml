@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: © 2026 Jeffrey C. Ollie <jeff@ocjtech.us>
+# SPDX-License-Identifier: MIT
+
+# The GitHub mirror exists partly for this runner. The canonical repository is
+# on Forgejo, and `.forgejo/workflows/test.yaml` is what gates it -- but those
+# runners are Linux, where the Windows half of `tzdb` can only be run under
+# Wine. This is the real thing: `GetDynamicTimeZoneInformation` answered by
+# Windows, and the embedded database built by a zic compiled for Windows.
+name: windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Zig
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.1
+
+      # The oracles compare this library with moment, Go, ICU, .NET and git,
+      # which this runner does not have and which say nothing about Windows;
+      # they run on every push to the canonical repository instead.
+      - name: Test
+        run: zig build test -Dno-oracles --summary all
+
+      # The only source of zone data on Windows, so the only build in which
+      # `windows.loadLocal` gets past the name. It also compiles zic for
+      # Windows, which nothing on the Linux runners can check.
+      - name: Test with the timezone database compiled in
+        run: zig build test -Dno-oracles -Dembed-tzdata --summary all
+
+      - name: Build
+        run: zig build
+
+      # The runner is set to UTC, the one zone with nothing to get wrong.
+      # Set it to one that changes its clocks and has a name CLDR maps to
+      # several IANA zones, then ask again. What Windows calls it is printed,
+      # so that a surprise is visible rather than silently absorbed.
+      - name: Test again in a zone with daylight saving time
+        shell: pwsh
+        run: |
+          tzutil /s "Central Standard Time"
+          tzutil /g
+          ""
+          zig build test -Dno-oracles -Dembed-tzdata -Dtest-filter=tzdb --summary all

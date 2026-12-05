@@ -479,7 +479,19 @@ pub fn build(b: *std.Build) void {
     const run_oracles = shellOut(b, "test", upstream_system);
     const oracles_step = b.step("oracles", "Check this library against moment, Go, ICU, libc, .NET and git, in upstream/");
     oracles_step.dependOn(&run_oracles.step);
-    test_step.dependOn(&run_oracles.step);
+
+    // The oracles want node, Go, ICU through pkg-config, PowerShell and git,
+    // which the Nix shell provides and a stock CI machine does not. The
+    // GitHub mirror's Windows and macOS runners are there to run this
+    // library's own tests on those platforms; the oracles compare against
+    // other implementations and say nothing about the platform, and they
+    // already run on every push to the canonical repository.
+    const no_oracles = b.option(
+        bool,
+        "no-oracles",
+        "Leave the oracles in upstream/ out of `zig build test` (default: false)",
+    ) orelse false;
+    if (!no_oracles) test_step.dependOn(&run_oracles.step);
 
     // Each on its own as well, because iterating on one is what a person
     // actually does with them, and because the README has always named them.
@@ -580,7 +592,26 @@ fn generateTzdata(
     });
     zic_module.addCSourceFile(.{
         .file = tzcode.path("zic.c"),
-        .flags = &.{"-std=c99"},
+        // On a Windows build machine zic.c does not compile as it is: it
+        // wants pwd.h, link, symlink and fchmod, and declares its own
+        // mempcpy over the one MinGW has. These are the switches tzcode's
+        // Makefile documents for such a host. HAVE_DIRECT_H has zic.c
+        // typedef `mode_t` itself, which MinGW's headers already have, so
+        // that build is C11, where repeating a typedef of the same type is
+        // allowed. With links unavailable zic writes each link as a copy,
+        // and the copies are byte-for-byte what zic on Linux writes.
+        .flags = if (b.graph.host.result.os.tag == .windows) &.{
+            "-std=c11",
+            "-DHAVE_DIRECT_H",
+            "-DHAVE_MEMPCPY=1",
+            "-DHAVE_PWD_H=0",
+            "-DHAVE_FCHMOD=0",
+            "-DHAVE_LINK=0",
+            "-DHAVE_SYMLINK=0",
+            "-DHAVE_GETEUID=0",
+            "-DHAVE_GETRESUID=0",
+            "-DHAVE_GETTEXT=0",
+        } else &.{"-std=c99"},
     });
     zic_module.addIncludePath(tzcode.path(""));
     zic_module.addIncludePath(headers.getDirectory());

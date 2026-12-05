@@ -69,13 +69,16 @@ zig build test -Dembed-locales
 zig build test -Dembed-tzdata
 ```
 
-`zig build test` runs every oracle as well as the unit tests. The README's
+`zig build test` runs every oracle as well as the unit tests, unless given
+`-Dno-oracles`, which is how the GitHub mirror's Windows job runs them on
+a machine without node, Go, ICU and PowerShell. The README's
 [Testing](README.md#testing) section explains the remaining options: fuzzing,
 `-Dbig-test-years` and `verify-days`.
 
 Run the Windows command from [Setting up](#setting-up) as well if your change
 touches anything platform-specific, such as the timezone loaders or file
-access.
+access. `.github/workflows/test.yaml` runs the tests on a real Windows
+machine once the change reaches the GitHub mirror.
 
 ## Oracles
 
