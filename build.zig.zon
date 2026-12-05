@@ -3,7 +3,7 @@
 
 .{
     .name = .datetime,
-    .version = "0.1.1",
+    .version = "0.2.0",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x93f3c6caefdaebeb,
     // None. moment.js and the three CLDR packages the tables are generated
