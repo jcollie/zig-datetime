@@ -38,8 +38,8 @@ jobs:
 
       - name: Check formatting
         # `zig-pkg` is where fetched dependencies land when the Zig cache
-        # is inside the tree, and zigwin32 is a hundred thousand generated
-        # lines that are not this project's to format.
+        # is inside the tree, and what is in it is not this project's to
+        # format.
         run: nix develop .#default -c zig fmt --check . --exclude zig-pkg --exclude upstream/zig-pkg
 
       - name: Check REUSE compliance
@@ -93,7 +93,7 @@ jobs:
         uses: https://code.forgejo.org/actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Realize the Zig packages
-        # zigwin32 among them; see the step of the same name above.
+        # See the step of the same name above.
         run: echo "ZIG_SYSTEM=$(nix build --no-link --print-out-paths .#zig-deps)" >> "$GITHUB_ENV"
 
       - name: Run the tests as a Windows binary, under Wine

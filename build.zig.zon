@@ -30,14 +30,6 @@
             .hash = "N-V-__8AABivFQAnbHKeR2zPOnqTGTh1UamCtvXl06eSEe-C",
             .lazy = true,
         },
-        // Win32 bindings, used only on Windows, where `GetDynamicTimeZoneInformation`
-        // is the only way to ask the machine which zone it is set to. Lazy
-        // so that builds for other targets never fetch it.
-        .zigwin32 = .{
-            .url = "https://github.com/marlersoft/zigwin32/archive/e7573f0fe81d730bd54dd29af369fa393b372b76.tar.gz",
-            .hash = "win32-42.0.39-preview-mX5pFbT94wOrQ1prMoIqaoW_wWazM7T14XVLnrvyafKS",
-            .lazy = true,
-        },
     },
     .paths = .{
         "build.zig",

@@ -457,9 +457,82 @@ pub const windows = struct {
     /// `ianaName`, which is a table lookup and works anywhere.
     pub const available = builtin.os.tag == .windows;
 
-    /// Win32 bindings, imported only on the target that has them, so that
-    /// a build for anything else neither fetches nor compiles them.
-    const win32 = if (available) @import("win32").everything else struct {};
+    /// The Win32 declarations `localKeyName` needs, written out here
+    /// rather than taken from a bindings package.
+    ///
+    /// A package of generated Win32 bindings is tens of megabytes, and even
+    /// as a lazy, Windows-only dependency it lands in the dependency graph
+    /// of everything that uses this library, and in every downstream Nix
+    /// expression generated from that graph. One function, one struct and
+    /// one constant do not justify that.
+    ///
+    /// Each declaration is copied exactly from zigwin32's generated source
+    /// at commit e7573f0fe81d730bd54dd29af369fa393b372b76
+    /// (<https://github.com/marlersoft/zigwin32>), not retyped: a wrong
+    /// width, nullability or calling convention here is memory corruption
+    /// on a platform that cannot be tested from Linux. The layout is also
+    /// checked below against the size Windows documents, and the Windows CI
+    /// job calls the function for real under Wine.
+    ///
+    /// The types are declared on every target, so that the layout check
+    /// runs wherever the tests do; only the `extern` function is confined
+    /// to Windows, since anywhere else there is no kernel32 to link it to.
+    const win32 = struct {
+        /// From `win32/foundation.zig`. See
+        /// <https://learn.microsoft.com/en-us/windows/win32/api/minwinbase/ns-minwinbase-systemtime>.
+        const SYSTEMTIME = extern struct {
+            wYear: u16,
+            wMonth: u16,
+            wDayOfWeek: u16,
+            wDay: u16,
+            wHour: u16,
+            wMinute: u16,
+            wSecond: u16,
+            wMilliseconds: u16,
+        };
+
+        /// From `win32/system/time.zig`.
+        const BOOLEAN = u8;
+
+        /// From `win32/system/time.zig`. See
+        /// <https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/ns-timezoneapi-dynamic_time_zone_information>.
+        const DYNAMIC_TIME_ZONE_INFORMATION = extern struct {
+            Bias: i32,
+            StandardName: [32]u16,
+            StandardDate: SYSTEMTIME,
+            StandardBias: i32,
+            DaylightName: [32]u16,
+            DaylightDate: SYSTEMTIME,
+            DaylightBias: i32,
+            TimeZoneKeyName: [128]u16,
+            DynamicDaylightTimeDisabled: BOOLEAN,
+        };
+
+        /// From `win32/system/time.zig`. See
+        /// <https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-getdynamictimezoneinformation>.
+        const TIME_ZONE_ID_INVALID = @as(u32, 4294967295);
+
+        /// From `dll/kernel32.zig`. See
+        /// <https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-getdynamictimezoneinformation>.
+        const GetDynamicTimeZoneInformation = if (available) struct {
+            extern "kernel32" fn GetDynamicTimeZoneInformation(
+                pTimeZoneInformation: ?*DYNAMIC_TIME_ZONE_INFORMATION,
+            ) callconv(.winapi) u32;
+        }.GetDynamicTimeZoneInformation else {};
+
+        comptime {
+            // 16 bytes of eight WORDs, and 432 for the whole: 429 bytes of
+            // fields, padded to the four-byte alignment of the LONGs. These
+            // are the sizes Windows' own headers give, and a field of the
+            // wrong width or in the wrong place would change one of them.
+            std.debug.assert(@sizeOf(SYSTEMTIME) == 16);
+            std.debug.assert(@sizeOf(DYNAMIC_TIME_ZONE_INFORMATION) == 432);
+            std.debug.assert(@offsetOf(DYNAMIC_TIME_ZONE_INFORMATION, "StandardDate") == 68);
+            std.debug.assert(@offsetOf(DYNAMIC_TIME_ZONE_INFORMATION, "DaylightDate") == 152);
+            std.debug.assert(@offsetOf(DYNAMIC_TIME_ZONE_INFORMATION, "TimeZoneKeyName") == 172);
+            std.debug.assert(@offsetOf(DYNAMIC_TIME_ZONE_INFORMATION, "DynamicDaylightTimeDisabled") == 428);
+        }
+    };
 
     /// The CLDR release the name table was generated from.
     pub const cldr_version = windowszones.cldr_version;

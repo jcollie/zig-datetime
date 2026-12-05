@@ -309,12 +309,17 @@ else
     try datetime.tzdb.windows.loadLocal();
 ```
 
-The Win32 call comes from [zigwin32], fetched lazily and only when the
-target is Windows, so builds for anything else neither fetch nor compile
-it. The name table is checked into the tree as `src/windowszones.zig`
-rather than fetched, so the Windows path costs no network and no second
-dependency; `zig build windowszones -Dwindowszones-xml=…` regenerates it
-when CLDR publishes a new release.
+The one Win32 function this needs, `GetDynamicTimeZoneInformation`, and
+the struct it fills in are declared by hand in `src/tzdb.zig`, copied
+from the generated bindings in [zigwin32] at a pinned commit rather than
+taken from that package. A bindings package is tens of megabytes, and as
+a dependency, even a lazy one, it would sit in the dependency graph of
+every project that uses this library. The struct's layout is checked at
+compile time against the sizes Windows documents. The name table is
+checked into the tree as `src/windowszones.zig` rather than fetched, so
+the Windows path costs no network and no dependency at all;
+`zig build windowszones -Dwindowszones-xml=…` regenerates it when CLDR
+publishes a new release.
 
 The Windows path is not left to be right by inspection: CI cross-compiles
 the test suite to Windows and runs it under Wine, which is where

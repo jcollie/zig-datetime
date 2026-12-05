@@ -233,15 +233,6 @@ pub fn build(b: *std.Build) void {
     module.addAnonymousImport("locales", .{ .root_source_file = locales_source });
     module.addAnonymousImport("cldrlocales", .{ .root_source_file = cldr_locales_source });
 
-    // Windows has no zoneinfo tree, so `tzdb.windows` asks it which zone
-    // the machine is set to instead. Lazy, and only for that target, so a
-    // build for anything else neither fetches nor compiles the bindings.
-    if (target.result.os.tag == .windows) {
-        if (b.lazyDependency("zigwin32", .{})) |zigwin32| {
-            module.addImport("win32", zigwin32.module("win32"));
-        }
-    }
-
     const options = b.addOptions();
     options.addOption(bool, "no_system_tzdata", no_system_tzdata);
     options.addOption(usize, "fuzz_iterations", fuzz_iterations);
@@ -339,11 +330,6 @@ pub fn build(b: *std.Build) void {
         .optimize = .ReleaseFast,
     });
     bench_datetime.addImport("hinnant", bench_hinnant);
-    if (target.result.os.tag == .windows) {
-        if (b.lazyDependency("zigwin32", .{})) |zigwin32| {
-            bench_datetime.addImport("win32", zigwin32.module("win32"));
-        }
-    }
 
     const bench_exe = b.addExecutable(.{
         .name = "bench",

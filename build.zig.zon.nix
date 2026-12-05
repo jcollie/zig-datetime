@@ -67,11 +67,6 @@ let
       url = "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz";
       hash = "sha256-AbSpHOxRZ+1IwR6Kt48gSM6teM6UsMr8rQroxaMETT0=";
     };
-    "win32-42.0.39-preview-mX5pFbT94wOrQ1prMoIqaoW_wWazM7T14XVLnrvyafKS" = fetchzip {
-      name = "zigwin32";
-      url = "https://github.com/marlersoft/zigwin32/archive/e7573f0fe81d730bd54dd29af369fa393b372b76.tar.gz";
-      hash = "sha256-6AzDmyMrWNwUBlJW4hBgquRM9KsGSWFdnB9YzZwFwvU=";
-    };
   };
 
   # The packages whose own manifest declares a dependency by `.path`. Zig
