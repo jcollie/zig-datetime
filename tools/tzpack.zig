@@ -59,8 +59,14 @@ pub fn main(init: std.process.Init.Minimal) !void {
     while (try walker.next(io)) |entry| {
         if (entry.kind != .file) continue;
         const bytes = try input.readFileAlloc(io, entry.path, arena, .limited(1 << 20));
+        // The walker joins directories with the host's separator, so on
+        // Windows it reports `America\Chicago`, and a zone stored under
+        // that name is never found by anyone asking for `America/Chicago`.
+        // A zone name is always written with `/`, whatever the machine.
+        const name = try arena.dupe(u8, entry.path);
+        if (std.fs.path.sep != '/') std.mem.replaceScalar(u8, name, std.fs.path.sep, '/');
         try zones.append(arena, .{
-            .name = try arena.dupe(u8, entry.path),
+            .name = name,
             .bytes = bytes,
         });
     }
