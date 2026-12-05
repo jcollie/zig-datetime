@@ -247,21 +247,56 @@ zig build -Dembed-tzdata
 var zone = (try datetime.tzdb.embedded.load("America/Chicago")).?;
 ```
 
-This fetches the IANA sources and builds `zic`, the reference compiler,
-from the C sources IANA publishes alongside the data, using the C compiler
-Zig already ships. Nothing needs to exist on the host: no `zic`, no
-timezone data, no C toolchain. The output is byte-for-byte what the
-reference implementation produces.
+This builds `zic`, the reference compiler, from the C sources IANA
+publishes alongside the data, using the C compiler Zig already ships.
+Nothing needs to exist on the host: no `zic`, no timezone data, no C
+toolchain. The output is byte-for-byte what the reference implementation
+produces.
+
+This library's own manifest declares no dependencies at all, so the IANA
+archives appear nowhere in the dependency tree of a project that does not
+embed the database, including in what tools like `zon2nix` or a Flatpak
+manifest generator list from it. A project that does embed it declares the
+two archives in its own `build.zig.zon`:
+
+```zig
+.tzcode = .{
+    .url = "https://data.iana.org/time-zones/releases/tzcode2026f.tar.gz",
+    .hash = "N-V-__8AAIOpDwArTWlivKjXIyxeLWkhCG3-bxprFW6tb094",
+},
+.tzdata = .{
+    .url = "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz",
+    .hash = "N-V-__8AABivFQAnbHKeR2zPOnqTGTh1UamCtvXl06eSEe-C",
+},
+```
+
+and hands both directories to this library, which then embeds the database
+without being asked separately:
+
+```zig
+const datetime = b.dependency("datetime", .{
+    .target = target,
+    .optimize = optimize,
+    .tzcode = b.dependency("tzcode", .{}).path(""),
+    .tzdata = b.dependency("tzdata", .{}).path(""),
+});
+```
+
+Any release works; the embedded data records whichever one it was given as
+`tzdb.embedded.version`. `tzdb/` in this repository is a complete project
+doing exactly this, and it is what `-Dembed-tzdata` runs when building this
+library itself.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `-Dembed-tzdata` | off | Compile the database into the binary |
+| `-Dembed-tzdata` | off | Compile the database into the binary, building this library itself |
+| `-Dtzcode=…` `-Dtzdata=…` | none | The unpacked IANA archives, which embed the database when this library is a dependency |
 | `-Dtzdata-packing=slim\|fat` | `slim` | `slim` leans on each zone's POSIX rule for repeating years (~347 KB); `fat` writes every transition out (~702 KB) |
 | `-Dtzdata-from=@0` | keep all | Drop transitions before this point; `@0` keeps 1970 onwards (~255 KB) |
 | `-Dembed-locales` | off | Compile moment.js's 139 locales into the library; see [Locales](#locales) |
 
-Without `-Dembed-tzdata` nothing is fetched and no C is compiled, so an
-ordinary build stays fast and offline. `tzdb.embedded.available` tells you
+Without them nothing is fetched and no C is compiled, so an ordinary build
+stays fast and offline. `tzdb.embedded.available` tells you
 at comptime whether a build has data.
 
 ### Windows
@@ -1515,7 +1550,7 @@ applies to any timestamp before 1883, is `-5:50:36`.
 
 The IANA database is re-cut several times a year, usually because a
 country has changed its rules at short notice, so the pin in
-`build.zig.zon` goes stale on its own schedule rather than yours.
+`tzdb/build.zig.zon` goes stale on its own schedule rather than yours.
 
 `tools/update-tzdata.sh` moves it. With no argument it takes the newest
 release IANA publishes; pass a version to pin a particular one:
@@ -1525,11 +1560,11 @@ tools/update-tzdata.sh          # newest published
 tools/update-tzdata.sh 2026c    # a specific release
 ```
 
-The version lives in three places that have to agree — both dependency
-hashes in `build.zig.zon` and the `tz_release` constant in `build.zig`,
-which the generated data records as its own version — so the script
-rewrites all three together and verifies afterwards that no reference to
-the old release survived. It refuses to move backward, and checks that
+The version lives in two places that have to agree — the URLs and hashes
+of both archives in `tzdb/build.zig.zon` — so the script rewrites them
+together and verifies afterwards that no reference to the old release
+survived. The generated data reads the release it records from the tzdata
+archive itself. It refuses to move backward, and checks that
 both tarballs are actually published before touching anything, since
 IANA's version endpoint has been known to move first.
 
@@ -1592,10 +1627,10 @@ packages="$(nix build --no-link --print-out-paths .#zig-deps)"
 zig build test --system "$packages" -Dupstream-system="$packages"
 ```
 
-Regenerate the file whenever either manifest's dependencies change:
+Regenerate the file whenever any manifest's dependencies change:
 
 ```sh
-nix develop -c zon2nix --17 --nix=build.zig.zon.nix build.zig.zon upstream/build.zig.zon
+nix develop -c zon2nix --17 --nix=build.zig.zon.nix build.zig.zon upstream/build.zig.zon tzdb/build.zig.zon
 ```
 
 They live in `upstream/`, which is a Zig project of its own with a manifest

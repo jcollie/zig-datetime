@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: © 2026 Jeffrey C. Ollie <jeff@ocjtech.us>
+// SPDX-License-Identifier: MIT
+
+.{
+    .name = .datetime_tzdb,
+    .version = "0.0.0",
+    .fingerprint = 0x7e1a8e6d49a0be6c, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        // The library, from the checkout this sits in, so the two are always
+        // the same code.
+        .datetime = .{
+            .path = "..",
+        },
+        // The IANA timezone database: zic's C sources and the data it
+        // compiles. These are the two gzip archives IANA publishes; together
+        // they hold exactly what the .tar.lz release holds, which Zig's
+        // package manager cannot read because it does not support lzip.
+        //
+        // They are declared here and not in ../build.zig.zon so that nothing
+        // depending on the library sees them. A tool that reads a manifest
+        // rather than running a build -- zon2nix, a Flatpak manifest
+        // generator -- lists every entry whether the build ever calls for it
+        // or not, and making them lazy stops only the fetch.
+        .tzcode = .{
+            .url = "https://data.iana.org/time-zones/releases/tzcode2026f.tar.gz",
+            .hash = "N-V-__8AAIOpDwArTWlivKjXIyxeLWkhCG3-bxprFW6tb094",
+        },
+        .tzdata = .{
+            .url = "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz",
+            .hash = "N-V-__8AABivFQAnbHKeR2zPOnqTGTh1UamCtvXl06eSEe-C",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+    },
+}

@@ -42,14 +42,14 @@
           pkgs = makePackages system;
         in
         {
-          # Every package either manifest names, this one's and upstream/'s,
-          # as a farm laid out the way `zig build --system` reads one. The
+          # Every package any of the three manifests names -- this one's,
+          # upstream/'s and tzdb/'s -- as a farm laid out the way `zig build --system` reads one. The
           # workflows realize it and hand it to Zig, so that the dependencies
           # come through Nix and the niks3 cache rather than from the network.
           # Regenerate it with
           #
           #     nix develop -c zon2nix --17 --nix=build.zig.zon.nix \
-          #         build.zig.zon upstream/build.zig.zon
+          #         build.zig.zon upstream/build.zig.zon tzdb/build.zig.zon
           zig-deps = pkgs.callPackage ./build.zig.zon.nix { };
         }
       );

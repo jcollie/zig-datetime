@@ -6,31 +6,16 @@
     .version = "0.1.1",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x93f3c6caefdaebeb,
-    .dependencies = .{
-        // Three, and none of them unconditional. moment.js and the three
-        // CLDR packages the tables are generated from are declared in
-        // `upstream/build.zig.zon` instead: the tables themselves are
-        // committed, so a build reads them rather than their sources, and
-        // 143 MB stays out of anything that reads this manifest.
-        //
-        // The IANA timezone database, used only when the build asks for
-        // embedded timezone data with -Dembed-tzdata. Both halves are
-        // lazy, so an ordinary build neither fetches nor compiles them.
-        //
-        // These are the two gzip archives IANA publishes; together they
-        // hold exactly what tzdb-2026c.tar.lz holds, which Zig's package
-        // manager cannot read because it does not support lzip.
-        .tzcode = .{
-            .url = "https://data.iana.org/time-zones/releases/tzcode2026f.tar.gz",
-            .hash = "N-V-__8AAIOpDwArTWlivKjXIyxeLWkhCG3-bxprFW6tb094",
-            .lazy = true,
-        },
-        .tzdata = .{
-            .url = "https://data.iana.org/time-zones/releases/tzdata2026f.tar.gz",
-            .hash = "N-V-__8AABivFQAnbHKeR2zPOnqTGTh1UamCtvXl06eSEe-C",
-            .lazy = true,
-        },
-    },
+    // None. moment.js and the three CLDR packages the tables are generated
+    // from are declared in `upstream/build.zig.zon`, and the IANA timezone
+    // database in `tzdb/build.zig.zon`, so that nothing reading this
+    // manifest -- zon2nix, a Flatpak manifest generator -- lists any of them
+    // for a project that only depends on the library. A lazy dependency
+    // stops the fetch and not the listing.
+    //
+    // A project that wants the timezone database embedded declares the two
+    // IANA archives itself and passes them in; see the README.
+    .dependencies = .{},
     .paths = .{
         "build.zig",
         "build.zig.zon",
@@ -39,8 +24,9 @@
         "REUSE.toml",
         "src",
         "tools",
-        // The project of its own that holds the heavy dependencies; see the
+        // The projects of their own that hold the dependencies; see the
         // comment above.
         "upstream",
+        "tzdb",
     },
 }

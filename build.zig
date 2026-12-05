@@ -3,16 +3,24 @@
 
 //! Build script for the datetime library.
 //!
-//! The library itself needs nothing beyond the standard library. What this
-//! script mostly does is the optional `-Dembed-tzdata` path, which turns
-//! the IANA sources into a module compiled into the binary: it fetches the
-//! sources and tzcode as lazy dependencies, builds `zic` with the C
-//! compiler Zig ships, runs it to compile the sources into a TZif tree,
-//! and then runs `tools/tzpack.zig` over that tree to produce the blob and
-//! index that `src/tzdb.zig` reads. Nothing on the host is used, so the
-//! result is the same whatever timezone data the machine happens to have.
+//! The library itself needs nothing beyond the standard library, and its
+//! manifest declares nothing at all. What this script mostly does is the
+//! optional embedded timezone database, which turns the IANA sources into a
+//! module compiled into the binary: it builds `zic` with the C compiler Zig
+//! ships, runs it to compile the sources into a TZif tree, and then runs
+//! `tools/tzpack.zig` over that tree to produce the blob and index that
+//! `src/tzdb.zig` reads. Nothing on the host is used, so the result is the
+//! same whatever timezone data the machine happens to have.
 //!
-//! Without that option the `tzdata` module resolves to `src/tzdata/stub.zig`
+//! The sources come in as two `LazyPath` options, `tzcode` and `tzdata`, so a
+//! project wanting the database declares the two IANA archives in its own
+//! manifest and passes their directories in. That keeps the URLs out of this
+//! manifest, where every tool that reads one would list them for every
+//! dependent whether it embedded the data or not. Building this package
+//! itself, `-Dembed-tzdata` gets them by running `zig build` in `tzdb/`, a
+//! project of its own that declares them and does exactly that.
+//!
+//! Without either the `tzdata` module resolves to `src/tzdata/stub.zig`
 //! instead, which has the same shape and no data.
 //!
 //! `zig build oracle` checks the format strings against moment.js, which
@@ -61,10 +69,6 @@
 
 const std = @import("std");
 
-/// The IANA release that `build.zig.zon` pins. Kept here so the generated
-/// data can record which release it came from.
-const tz_release = "2026f";
-
 /// The CLDR release `src/windowszones.zig` was generated from, recorded in
 /// the generated file and reported as `tzdb.windows.cldr_version`. The file
 /// to feed `zig build windowszones` is:
@@ -95,10 +99,26 @@ pub fn build(b: *std.Build) void {
     const embed_tzdata = b.option(
         bool,
         "embed-tzdata",
-        "Compile the IANA timezone database into the library. Fetches the " ++
-            "IANA sources and builds zic with the C compiler Zig ships, so " ++
-            "it needs no timezone data or tools on the host (default: false)",
+        "Compile the IANA timezone database into the library, building zic " ++
+            "with the C compiler Zig ships, so that it needs no timezone " ++
+            "data or tools on the host. Building this package itself, the " ++
+            "sources are fetched by tzdb/; as a dependency, pass -Dtzcode " ++
+            "and -Dtzdata instead, which imply it (default: false)",
     ) orelse false;
+
+    const tz_code = b.option(
+        std.Build.LazyPath,
+        "tzcode",
+        "The unpacked tzcode archive, for an embedded database. Given with " ++
+            "-Dtzdata, embeds the database without -Dembed-tzdata",
+    );
+
+    const tz_data = b.option(
+        std.Build.LazyPath,
+        "tzdata",
+        "The unpacked tzdata archive, for an embedded database. Given with " ++
+            "-Dtzcode, embeds the database without -Dembed-tzdata",
+    );
 
     const tz_packing = b.option(
         Packing,
@@ -160,6 +180,22 @@ pub fn build(b: *std.Build) void {
             "locale CLDR ships",
     ) orelse "";
 
+    // `upstream/` and `tzdb/` are each run as a second `zig build`, so a
+    // `--system` given to this one does not reach them: the build runner is
+    // told only that the flag was given, and the directory stays with the
+    // parent process. The directory has to be named twice, once to each,
+    // which is what this option is for:
+    //
+    //     zig build test --system DIR -Dupstream-system=DIR
+    //
+    // Given `--system` alone, a nested build would quietly fetch what the
+    // outer one had been forbidden to, so `nestedBuild` refuses that instead.
+    const upstream_system = b.option(
+        []const u8,
+        "upstream-system",
+        "Package directory to hand the builds in upstream/ and tzdb/ as --system; needed alongside --system",
+    );
+
     const no_system_tzdata = b.option(
         bool,
         "no-system-tzdata",
@@ -213,10 +249,28 @@ pub fn build(b: *std.Build) void {
     // whole containing directory with it. Left in src/ it would make a
     // second module out of every file here, which turns up in the
     // generated documentation as a duplicate of the entire library.
-    const tzdata_source = if (embed_tzdata)
-        generateTzdata(b, tz_packing, tz_from)
-    else
-        b.path("src/tzdata/stub.zig");
+    const tzdata_source = if (tz_code != null or tz_data != null) blk: {
+        const code = tz_code orelse break :blk failedPath(b, "-Dtzdata was given without -Dtzcode; an embedded database needs both");
+        const data = tz_data orelse break :blk failedPath(b, "-Dtzcode was given without -Dtzdata; an embedded database needs both");
+        const generated = generateTzdata(b, code, data, tz_packing, tz_from);
+        // So that `tzdb/` can install it, and so that anybody else can see
+        // exactly what was compiled in.
+        b.addNamedLazyPath("tzdata", generated);
+        break :blk generated.path(b, "tzdata.zig");
+    } else if (!embed_tzdata)
+        b.path("src/tzdata/stub.zig")
+    else if (b.pkg_hash.len != 0)
+        // `tzdb/` is no use to a dependent: it would be a build inside
+        // somebody else's read-only package directory, fetching packages
+        // that their manifest never declared.
+        failedPath(b, "-Dembed-tzdata needs the IANA sources when datetime is a dependency: declare tzcode and tzdata in your build.zig.zon and pass them as -Dtzcode and -Dtzdata; see the README")
+    else blk: {
+        const run = nestedBuild(b, "tzdb", upstream_system);
+        run.addArgs(&.{ "install", b.fmt("-Dtzdata-packing={t}", .{tz_packing}) });
+        if (tz_from) |lo| run.addArg(b.fmt("-Dtzdata-from={s}", .{lo}));
+        run.addArg("--prefix");
+        break :blk run.addOutputDirectoryArg("tzdb").path(b, "tzdata.zig");
+    };
 
     // Hinnant's `civil_from_days`, which `Date` is checked against and
     // which the library does not export. A module of its own rather than a
@@ -455,23 +509,8 @@ pub fn build(b: *std.Build) void {
     // entry whether the build ever calls for that package or not. Guarding
     // the `b.lazyDependency` call stops the fetch and not the declaration.
     //
-    // These three steps run it from here, so that the commands are the same
-    // ones they always were.
-    //
-    // It is a second `zig build`, so a `--system` given to this one does not
-    // reach it: the build runner is told only that the flag was given, and
-    // the directory stays with the parent process. The directory has to be
-    // named twice, once to each, which is what this option is for:
-    //
-    //     zig build test --system DIR -Dupstream-system=DIR
-    //
-    // Given `--system` alone, the nested build would quietly fetch what the
-    // outer one had been forbidden to, so `shellOut` refuses that instead.
-    const upstream_system = b.option(
-        []const u8,
-        "upstream-system",
-        "Package directory to hand the build in upstream/ as --system; needed alongside --system",
-    );
+    // These run it from here, so that the commands are the same ones they
+    // always were. See `upstream_system` for what --system takes.
 
     // Part of `zig build test`, as they were when they lived here: a
     // divergence from any of the four is a regression rather than a known
@@ -522,32 +561,54 @@ pub fn build(b: *std.Build) void {
 /// against this project's root rather than `upstream/`, which is where the
 /// command runs and so where a relative path would otherwise be read from.
 fn shellOut(b: *std.Build, step: []const u8, system: ?[]const u8) *std.Build.Step.Run {
-    const run = b.addSystemCommand(&.{ b.graph.zig_exe, "build", step });
-    run.setCwd(b.path("upstream"));
-    if (system) |dir| {
-        run.addArg("--system");
-        run.addDirectoryArg(if (std.fs.path.isAbsolute(dir))
-            b.graph.cwdRelativePath(dir)
-        else
-            b.path(dir));
-    } else if (b.graph.system_package_mode) {
-        // Given `--system` alone, it would fetch what this build has been
-        // forbidden to.
-        run.step.dependOn(&b.addFail(
-            "--system was given without -Dupstream-system, so the build in upstream/ would fetch its packages from the network; name the same directory to both",
-        ).step);
-    }
+    const run = nestedBuild(b, "upstream", system);
+    run.addArg(step);
     run.stdio = .inherit;
-    // Its inputs are packages in a cache and tools in another directory
-    // rather than anything this build declares, so there is nothing here for
-    // the build runner to decide it is up to date against.
-    run.has_side_effects = true;
     run.addPassthruArgs();
     return run;
 }
 
-/// Builds the embedded timezone database and returns the path of the
-/// generated Zig source that indexes it.
+/// Runs `zig build` in `dir`, a project of its own inside this one, handing
+/// it `system` as `--system`. The caller adds the step and anything else.
+///
+/// `system` is resolved against this project's root rather than `dir`,
+/// which is where the command runs and so where a relative path would
+/// otherwise be read from.
+fn nestedBuild(b: *std.Build, dir: []const u8, system: ?[]const u8) *std.Build.Step.Run {
+    const run = b.addSystemCommand(&.{ b.graph.zig_exe, "build" });
+    run.setCwd(b.path(dir));
+    if (system) |dir_path| {
+        run.addArg("--system");
+        run.addDirectoryArg(if (std.fs.path.isAbsolute(dir_path))
+            b.graph.cwdRelativePath(dir_path)
+        else
+            b.path(dir_path));
+    } else if (b.graph.system_package_mode) {
+        // Given `--system` alone, it would fetch what this build has been
+        // forbidden to.
+        run.step.dependOn(&b.addFail(b.fmt(
+            "--system was given without -Dupstream-system, so the build in {s}/ would fetch its packages from the network; name the same directory to both",
+            .{dir},
+        )).step);
+    }
+    // Its inputs are packages in a cache and tools in another directory
+    // rather than anything this build declares, so there is nothing here for
+    // the build runner to decide it is up to date against.
+    run.has_side_effects = true;
+    return run;
+}
+
+/// A source file that fails the build with `message` if anything compiles
+/// it, for an option that is wrong but only matters to a build that uses it.
+fn failedPath(b: *std.Build, message: []const u8) std.Build.LazyPath {
+    const files = b.addWriteFiles();
+    files.step.dependOn(&b.addFail(message).step);
+    return files.add("tzdata.zig", "");
+}
+
+/// Builds the embedded timezone database out of the unpacked tzcode and
+/// tzdata archives, and returns the directory holding `tzdata.zig`, the
+/// generated source that indexes it, and `tzdata.bin` beside it.
 ///
 /// The IANA database ships as zic source rather than as compiled TZif, so
 /// something has to compile it. Rather than reimplement zic, this builds
@@ -557,22 +618,25 @@ fn shellOut(b: *std.Build, step: []const u8, system: ?[]const u8) *std.Build.Ste
 /// no zic, no timezone data and no C toolchain need exist on the host.
 fn generateTzdata(
     b: *std.Build,
+    tzcode: std.Build.LazyPath,
+    tzdata: std.Build.LazyPath,
     packing: Packing,
     from: ?[]const u8,
 ) std.Build.LazyPath {
-    const tzcode = b.lazyDependency("tzcode", .{}) orelse return b.path("src/tzdata/stub.zig");
-    const tzdata = b.lazyDependency("tzdata", .{}) orelse return b.path("src/tzdata/stub.zig");
 
     // zic.c includes two headers that the tz Makefile generates rather
     // than ships. Both are a handful of #defines, so they are written out
     // here instead of running make.
+    //
+    // TZVERSION is what `zic --version` prints and nothing else; the release
+    // the data records comes from the archive's own `version` file instead.
     const headers = b.addWriteFiles();
-    _ = headers.add("version.h", b.fmt(
+    _ = headers.add("version.h",
         \\static char const PKGVERSION[]="(tzcode) ";
-        \\static char const TZVERSION[]="{s}";
+        \\static char const TZVERSION[]="unknown";
         \\static char const REPORT_BUGS_TO[]="tz@iana.org";
         \\
-    , .{tz_release}));
+    );
     _ = headers.add("tzdir.h",
         \\#ifndef TZDEFAULT
         \\# define TZDEFAULT "/etc/localtime"
@@ -591,7 +655,7 @@ fn generateTzdata(
         .link_libc = true,
     });
     zic_module.addCSourceFile(.{
-        .file = tzcode.path("zic.c"),
+        .file = tzcode.path(b, "zic.c"),
         // On a Windows build machine zic.c does not compile as it is: it
         // wants pwd.h, link, symlink and fchmod, and declares its own
         // mempcpy over the one MinGW has. These are the switches tzcode's
@@ -613,7 +677,7 @@ fn generateTzdata(
             "-DHAVE_GETTEXT=0",
         } else &.{"-std=c99"},
     });
-    zic_module.addIncludePath(tzcode.path(""));
+    zic_module.addIncludePath(tzcode);
     zic_module.addIncludePath(headers.getDirectory());
 
     const zic = b.addExecutable(.{
@@ -630,7 +694,7 @@ fn generateTzdata(
     }
     run_zic.addArg("-d");
     const zoneinfo = run_zic.addOutputDirectoryArg("zoneinfo");
-    for (tz_sources) |source| run_zic.addFileArg(tzdata.path(source));
+    for (tz_sources) |source| run_zic.addFileArg(tzdata.path(b, source));
 
     // Fold the tree of TZif files into one blob plus an index.
     const packer = b.addExecutable(.{
@@ -645,8 +709,8 @@ fn generateTzdata(
     const run_packer = b.addRunArtifact(packer);
     run_packer.addDirectoryArg(zoneinfo);
     const generated = run_packer.addOutputDirectoryArg("tzdb");
-    run_packer.addArg(tz_release);
+    run_packer.addFileArg(tzdata.path(b, "version"));
     run_packer.addArg(from orelse "");
 
-    return generated.path(b, "tzdata.zig");
+    return generated;
 }

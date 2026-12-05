@@ -4,13 +4,12 @@
 #
 # Updates the pinned IANA timezone database release.
 #
-# The version lives in three places that have to agree: the two dependency
-# URLs and hashes in build.zig.zon, and the tz_release constant in
-# build.zig that the generated data records as its own version. This
-# rewrites all of them together, so they cannot drift apart, and then
-# regenerates build.zig.zon.nix from the result, which is where the
-# workflows get their packages from and which would otherwise go on
-# offering the old release.
+# The version lives in the two dependency URLs and hashes in
+# tzdb/build.zig.zon, which have to agree; the generated data reads the
+# release it records from the tzdata archive itself. This rewrites both
+# together, so they cannot drift apart, and then regenerates
+# build.zig.zon.nix from the result, which is where the workflows get their
+# packages from and which would otherwise go on offering the old release.
 #
 # Prints the new version to stdout on success and leaves the working tree
 # modified. Exits 0 with no output and no changes when already current.
@@ -50,8 +49,10 @@ case "$wanted" in
     *) die "'$wanted' does not look like a tzdb release (expected four digits and a letter, such as 2026c)" ;;
 esac
 
-current="$(sed -n 's/^const tz_release = "\(.*\)";$/\1/p' build.zig)"
-[ -n "$current" ] || die "could not find the tz_release constant in build.zig"
+readonly manifest=tzdb/build.zig.zon
+
+current="$(sed -n 's|.*/tzdata\([0-9]\{4\}[a-z]\)\.tar\.gz".*|\1|p' "$manifest")"
+[ -n "$current" ] || die "could not find the pinned tzdata release in $manifest"
 
 if [ "$wanted" = "$current" ]; then
     note "already on $current"
@@ -108,7 +109,7 @@ data_hash="$(hash_of "$data_url")"
 
 [ -n "$code_hash" ] && [ -n "$data_hash" ] || die "zig fetch produced no hash"
 
-# --- rewrite the three places the version appears ------------------------
+# --- rewrite the two places the version appears --------------------------
 
 # awk rather than sed, because the hash lines are only distinguishable by
 # which dependency block they sit in.
@@ -124,28 +125,25 @@ awk -v code_url="$code_url" -v code_hash="$code_hash" \
         sub(/"[^"]*"/, "\"" (block == "code" ? code_hash : data_hash) "\"")
     }
     { print }
-' build.zig.zon > build.zig.zon.new
-mv build.zig.zon.new build.zig.zon
-
-sed -i "s/^const tz_release = \"$current\";\$/const tz_release = \"$wanted\";/" build.zig
+' "$manifest" > "$manifest.new"
+mv "$manifest.new" "$manifest"
 
 # --- check we actually rewrote what we meant to --------------------------
 
 for expected in "tzcode$wanted.tar.gz" "tzdata$wanted.tar.gz" "$code_hash" "$data_hash"; do
-    grep -qF -- "$expected" build.zig.zon || die "build.zig.zon is missing '$expected' after rewriting"
+    grep -qF -- "$expected" "$manifest" || die "$manifest is missing '$expected' after rewriting"
 done
-grep -qF "const tz_release = \"$wanted\";" build.zig || die "build.zig still names the old release"
-if grep -qF "$current" build.zig.zon build.zig; then
+if grep -qF "$current" "$manifest"; then
     die "a reference to $current survived the rewrite"
 fi
 
 # --- regenerate the Nix expression for the packages ----------------------
 
-# Both manifests, because the one file serves both builds; see `zig-deps`
+# All three manifests, because the one file serves every build; see `zig-deps`
 # in flake.nix. Its log goes to stderr with the rest of this script's, so
 # that stdout stays the bare version the workflow reads.
 note "regenerating build.zig.zon.nix"
-zon2nix --17 --quiet --nix=build.zig.zon.nix build.zig.zon upstream/build.zig.zon >&2
+zon2nix --17 --quiet --nix=build.zig.zon.nix build.zig.zon upstream/build.zig.zon tzdb/build.zig.zon >&2
 for expected in "tzcode$wanted.tar.gz" "tzdata$wanted.tar.gz"; do
     grep -qF -- "$expected" build.zig.zon.nix || die "build.zig.zon.nix is missing '$expected' after regenerating"
 done

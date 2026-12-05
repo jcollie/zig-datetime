@@ -40,7 +40,7 @@ jobs:
         # `zig-pkg` is where fetched dependencies land when the Zig cache
         # is inside the tree, and what is in it is not this project's to
         # format.
-        run: nix develop .#default -c zig fmt --check . --exclude zig-pkg --exclude upstream/zig-pkg
+        run: nix develop .#default -c zig fmt --check . --exclude zig-pkg --exclude upstream/zig-pkg --exclude tzdb/zig-pkg
 
       - name: Check REUSE compliance
         run: nix develop .#default -c reuse lint

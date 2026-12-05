@@ -5,7 +5,7 @@
 # pinning each one.
 #
 # The database is re-cut several times a year, usually because a country
-# has changed its rules at short notice, so the pin in build.zig.zon goes
+# has changed its rules at short notice, so the pin in tzdb/build.zig.zon goes
 # stale on its own schedule rather than ours. This checks daily, and only
 # opens a pull request once the new release has been compiled and the test
 # suite has passed against it, so a red pull request means the release
@@ -132,13 +132,12 @@ jobs:
           git config user.name 'Forgejo Actions'
           git config user.email 'actions@noreply.localhost'
           git checkout -b "$branch"
-          git add build.zig build.zig.zon build.zig.zon.nix
+          git add tzdb/build.zig.zon build.zig.zon.nix
           git commit --message "update to tzdata ${version}
 
           Pins the ${version} release of the IANA timezone database: both
-          dependency hashes in build.zig.zon and the tz_release constant in
-          build.zig, which the generated data records as its own version,
-          with build.zig.zon.nix regenerated to match.
+          dependency URLs and hashes in tzdb/build.zig.zon, with
+          build.zig.zon.nix regenerated to match.
 
           Opened automatically after zic was rebuilt from the ${version}
           sources, the embedded database regenerated from it, and the test
@@ -165,11 +164,9 @@ jobs:
           body="$(printf '%s\n' \
             "The IANA timezone database has been re-cut as \`${version}\`." \
             "" \
-            "This updates both dependency hashes in \`build.zig.zon\` and the" \
-            "\`tz_release\` constant in \`build.zig\`, which the generated data" \
-            "records as its own version. The three have to agree, so they are" \
-            "rewritten together, and \`build.zig.zon.nix\` is regenerated from" \
-            "the result." \
+            "This updates both dependency URLs and hashes in" \
+            "\`tzdb/build.zig.zon\`, which have to agree, so they are rewritten" \
+            "together, and \`build.zig.zon.nix\` is regenerated from the result." \
             "" \
             "\`zic\` was rebuilt from the \`${version}\` sources, the embedded" \
             "database regenerated from it, and the full suite run against the" \

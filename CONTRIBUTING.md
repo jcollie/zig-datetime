@@ -55,13 +55,15 @@ sees and then refuses the other, so a leftover 32-bit `~/.wine` stops the run.
   It has its own manifest so that the large reference packages (moment and
   CLDR) never appear in the manifest a consumer reads. The top-level build
   runs its steps for you, so `zig build oracle-cldr` works from the root.
+- `tzdb/`: a separate Zig project declaring the IANA timezone sources, which
+  `-Dembed-tzdata` runs to build the embedded database.
 
 ## Before sending a change
 
 CI runs all of these, so run them locally first:
 
 ```sh
-zig fmt --exclude zig-pkg --exclude upstream/zig-pkg --check .
+zig fmt --exclude zig-pkg --exclude upstream/zig-pkg --exclude tzdb/zig-pkg --check .
 reuse lint
 zig build test
 zig build test -Dno-system-tzdata
@@ -150,17 +152,19 @@ and its output together.
 | `src/locales/all.zig` | `zig build gen-locales` (from moment.js) |
 | `src/cldrlocales/all.zig` | `zig build gen-cldr` (from CLDR) |
 | `src/windowszones.zig` | `zig build windowszones` (from CLDR's `windowsZones.xml`) |
-| `build.zig.zon.nix` | `zon2nix --17 --nix=build.zig.zon.nix build.zig.zon upstream/build.zig.zon` |
+| `build.zig.zon.nix` | `zon2nix --17 --nix=build.zig.zon.nix build.zig.zon upstream/build.zig.zon tzdb/build.zig.zon` |
 
-Regenerate `build.zig.zon.nix` whenever either manifest's dependencies change.
+Regenerate `build.zig.zon.nix` whenever any manifest's dependencies change.
 CI builds with `--system`, which forbids Zig from fetching anything, so a
 package missing from this file fails CI.
 
 ## Dependencies and tzdata
 
-- **IANA timezone database:** `tools/update-tzdata.sh` moves the pin. It
-  rewrites both hashes in `build.zig.zon` and `tz_release` in `build.zig`,
-  then regenerates `build.zig.zon.nix`. A scheduled workflow
+- **IANA timezone database:** pinned in `tzdb/build.zig.zon`, never in the
+  top-level manifest, which declares nothing so that a project depending on
+  the library sees no dependencies of it. `tools/update-tzdata.sh` moves the
+  pin: it rewrites both URLs and hashes, then regenerates
+  `build.zig.zon.nix`. A scheduled workflow
   (`.forgejo/workflows/tzdata.yml`) runs it daily and opens a pull request
   once the suite passes against the new release.
 - **moment.js or CLDR:** after bumping either in `upstream/build.zig.zon`,

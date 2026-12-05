@@ -12,7 +12,8 @@ const std = @import("std");
 
 /// Walks the TZif tree at `argv[1]`, writing the concatenated zone bytes
 /// and the Zig index of them into the directory at `argv[2]`, recording
-/// the IANA release in `argv[3]` and the `zic -r` cutoff in `argv[4]`.
+/// the IANA release named in the file at `argv[3]` -- the `version` file
+/// in the tzdata archive -- and the `zic -r` cutoff in `argv[4]`.
 ///
 /// Zones are sorted by name before they are written so that `tzdb` can
 /// binary search the index.
@@ -33,7 +34,13 @@ pub fn main(init: std.process.Init.Minimal) !void {
     if (args.len != 5) return error.WrongNumberOfArguments;
     const input_path = args[1];
     const output_path = args[2];
-    const version = args[3];
+    // Read from the archive itself rather than taken from the build, so
+    // that whichever release was handed to the build is the one recorded.
+    const version = std.mem.trim(
+        u8,
+        try std.Io.Dir.cwd().readFileAlloc(io, args[3], arena, .limited(64)),
+        &std.ascii.whitespace,
+    );
     // The zic -r argument the tree was built with, empty when the full
     // history was kept. Recorded so that callers can tell how far back
     // the data actually reaches.
