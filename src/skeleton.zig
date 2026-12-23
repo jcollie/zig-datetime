@@ -55,11 +55,15 @@ const cldrlocale = @import("cldrlocale.zig");
 const Locale = cldrlocale.Locale;
 const Length = cldrlocale.Length;
 
-/// The most letters a skeleton may hold.
+/// The most letters a skeleton may hold, before `j` and `C` are rewritten
+/// into an hour and a day period and after.
 ///
-/// CLDR's own longest is nine (`GyMMMEEEEd`), and a skeleton is written by
-/// a program rather than a person, so this is generous rather than tight.
-pub const max_skeleton = 32;
+/// CLDR's own longest is nine (`GyMMMEEEEd`), but a program that turns a
+/// set of options into a skeleton can ask for far more. Every field
+/// ECMA-402 has, each at its widest, is thirty-seven letters:
+/// `GGGGGyyMMMMMEEEEEddBBBBBhhmmssSSSOOOO`. The rest is room to spare,
+/// some of it for `j` and `C`, which can come out longer than they went in.
+pub const max_skeleton = 48;
 
 /// The most bytes a pattern made from a skeleton may hold, which is the
 /// size of the buffer `cldr.formatSkeleton` keeps on the stack for one.
@@ -1156,11 +1160,20 @@ test "the width of a number filed as a name is the locale's" {
     try expectPattern("y年M月d日", "yMMMMd", ja, .{});
 }
 
+test "every ECMA-402 field at its widest fits" {
+    try expectPattern(
+        "EEEEE, MMMMM dd, yy GGGGG, hh:mm:ss.SSS BBBBB OOOO",
+        "GGGGGyyMMMMMEEEEEddBBBBBhhmmssSSSOOOO",
+        testEnglish(),
+        .{ .match_hour_field_length = true },
+    );
+}
+
 test "a skeleton is refused when it is not one" {
     var buffer: [max_pattern]u8 = undefined;
     try std.testing.expectError(error.NoSkeletonData, bestPattern("yMd", cldrlocale.en, .{}, &buffer));
     try std.testing.expectError(error.NotAField, bestPattern("y-M", testEnglish(), .{}, &buffer));
-    try std.testing.expectError(error.SkeletonTooLong, bestPattern("yMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM", testEnglish(), .{}, &buffer));
+    try std.testing.expectError(error.SkeletonTooLong, bestPattern(&@as([max_skeleton + 1]u8, @splat('M')), testEnglish(), .{}, &buffer));
     var small: [4]u8 = undefined;
     try std.testing.expectError(error.PatternTooLong, bestPattern("yMMMd", testEnglish(), .{}, &small));
 }

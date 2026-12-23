@@ -720,14 +720,14 @@ callers write, the corners of the quoting, and then every embedded locale
 against the patterns a locale can differ about, at seven instants and
 three offsets each. Skeletons are checked the same way, with each locale's
 `availableFormats` read from the CLDR release the tables were generated
-from: fifty-six skeletons chosen for the matching rules, with and without
+from: fifty-seven skeletons chosen for the matching rules, with and without
 `match_hour_field_length`, put to ICU's own `getBestPattern` and the dates
 written with each side's pattern compared.
 
 ```
-1177266 comparisons against ICU 79.1
+1182402 comparisons against ICU 79.1
 15 locales CLDR ships and ICU 79.1 does not, unchecked
-177 known and documented
+185 known and documented
 no divergence beyond those
 ```
 

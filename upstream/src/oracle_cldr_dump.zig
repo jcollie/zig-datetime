@@ -202,8 +202,9 @@ const styles = [_][2]i8{
 /// for the rules rather than for coverage of the fields: the hour on both
 /// clocks at both widths and through `j`, the minute and second widths a
 /// locale keeps, a fraction of a second with and without the seconds it
-/// goes after, dates whose widths disagree with every key, and dates and
-/// times that no one pattern holds.
+/// goes after, dates whose widths disagree with every key, dates and times
+/// that no one pattern holds, and every field ECMA-402 has at its widest,
+/// which is the longest skeleton a caller has reason to write.
 const skeletons = [_][]const u8{
     "H",      "HH",     "h",      "hh",      "Hm",     "Hmm",   "HHmm",     "Hms",
     "Hmmss",  "HHmmss", "hm",     "hmm",     "hhmm",   "hms",   "hhmmss",   "jm",
@@ -212,7 +213,7 @@ const skeletons = [_][]const u8{
     "yMMdd",  "yMMMd",  "yMMMMd", "yMMMEd",  "MMMd",   "Md",    "MMdd",     "yM",
     "yMMM",   "yMMMM",  "d",      "dd",      "EEEEd",  "Ed",    "GyMMMd",   "MMMMd",
     "yQQQ",   "Hmv",    "hmv",    "yMMMdjm", "yMdHms", "EHm",   "MMMMEdjm", "GyMd",
-};
+} ++ [_][]const u8{"GGGGGyyMMMMMEEEEEddBBBBBhhmmssSSSOOOO"};
 
 /// The instants and offsets every skeleton is written at: a morning, where
 /// a one-digit hour shows, and an evening, where the twelve-hour clock
