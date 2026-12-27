@@ -31,6 +31,7 @@ const DayOfWeek = @import("dayofweek.zig").DayOfWeek;
 const Instant = @import("Instant.zig");
 const Interval = @import("interval.zig").Interval;
 const Month = @import("month.zig").Month;
+const RelativeTime = @import("relativetime.zig").RelativeTime;
 const TimeZone = @import("TimeZone.zig");
 const Year = @import("year.zig").Year;
 const cldr = @import("cldr.zig");
@@ -816,6 +817,31 @@ fn dotnetFormatProperty(random: std.Random) !void {
 
 test "random values through dotnet.format and powershell.uformat" {
     try overRandom(dotnetFormatProperty);
+}
+
+/// `RelativeTime.between` over any two times: it does not crash, only zero
+/// seconds is zero, the sign says which came first, and swapping the two
+/// changes nothing but the sign when both are on the same clock.
+fn relativeTimeProperty(random: std.Random) !void {
+    const then = randomDateTime(random);
+    var now = randomDateTime(random);
+    now.offset = then.offset;
+    errdefer std.debug.print("then {any}\nnow {any}\n", .{ then, now });
+
+    const result = RelativeTime.between(then, now);
+    if (result.count == 0) try std.testing.expectEqual(.second, result.unit);
+    if (result.count != 0) try std.testing.expectEqual(
+        then.toInstant().timestamp < now.toInstant().timestamp,
+        result.count < 0,
+    );
+    try std.testing.expectEqual(
+        RelativeTime{ .count = -result.count, .unit = result.unit },
+        RelativeTime.between(now, then),
+    );
+}
+
+test "random pairs through RelativeTime.between" {
+    try overRandom(relativeTimeProperty);
 }
 
 // Locales --------------------------------------------------------------

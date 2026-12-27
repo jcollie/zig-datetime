@@ -1283,6 +1283,35 @@ Fractions of a year, a month or a week are refused outright rather than
 guessed at, since none of the three has a length in days to divide. The
 alternative `P0003-06-04T12:30:05` spelling of a duration is not read.
 
+### Relative times
+
+`DateTime.formatRelative` writes how long ago one time was from another,
+the way a list of commits shows it:
+
+```zig
+try commit_time.formatRelative(now, writer); // 9 hours ago
+```
+
+It uses one unit, the largest of which a whole one has passed, and rounds
+down:
+
+| Distance | Past | Future |
+| --- | --- | --- |
+| under a second | `now` | `now` |
+| under a minute | `5 seconds ago` | `in 5 seconds` |
+| under an hour | `1 minute ago` | `in 1 minute` |
+| under 24 hours | `9 hours ago` | `in 9 hours` |
+| under 7 days | `yesterday`, `3 days ago` | `tomorrow`, `in 3 days` |
+| under a month | `last week`, `3 weeks ago` | `next week`, `in 3 weeks` |
+| under a year | `last month`, `11 months ago` | `next month`, `in 11 months` |
+| a year or more | `last year`, `2 years ago` | `next year`, `in 2 years` |
+
+Days are counted by midnights crossed, and months and years by the
+calendar, all on the clock of the time given as `now`; its offset should be
+that of whoever is reading. The text is English only.
+`RelativeTime.between` returns the count and the unit without the words, for
+a program that has its own.
+
 ### Intervals
 
 `iso8601.parseInterval` reads a time interval in any of ISO 8601's three

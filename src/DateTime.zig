@@ -44,6 +44,7 @@ const read = @import("read.zig");
 const iso8601 = @import("iso8601.zig");
 const json = @import("json.zig");
 const secondofday = @import("secondofday.zig");
+const RelativeTime = @import("relativetime.zig").RelativeTime;
 
 nanosecond: Nanosecond = 0, // [0..999999999]
 second: Second = 0, // [0..61]
@@ -2245,6 +2246,28 @@ pub fn dayOfYear(self: DateTime) u9 {
 
 test dayOfYear {
     try std.testing.expectEqual(@as(u9, 75), (DateTime{ .year = 2024, .month = .Mar, .day = 15, .hour = 23 }).dayOfYear());
+}
+
+/// Writes how long before or after `now` this time is, in English and in
+/// one unit: "9 hours ago", "yesterday", "last month", "in 3 weeks".
+///
+/// `RelativeTime.between` picks the unit and the count, and its
+/// documentation gives the rules. Days, months and years are counted on
+/// `now`'s clock, so give `now` the offset of whoever will read the answer.
+///
+/// Unlike `format`, this does not flush `writer`.
+pub fn formatRelative(self: DateTime, now: DateTime, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    return RelativeTime.between(self, now).format(writer);
+}
+
+test formatRelative {
+    const now: DateTime = .{ .year = 2026, .month = .Dec, .day = 26, .hour = 12 };
+    const then: DateTime = .{ .year = 2026, .month = .Aug, .day = 20 };
+
+    var buffer: [32]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try then.formatRelative(now, &writer);
+    try std.testing.expectEqualStrings("4 months ago", writer.buffered());
 }
 
 /// Returns the same point in time expressed in UTC, that is with the

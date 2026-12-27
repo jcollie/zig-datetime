@@ -64,6 +64,9 @@ pub const Instant = @import("Instant.zig");
 /// A length of time as ISO 8601 writes one, in months, days and everything
 /// below a day.
 pub const Duration = @import("Duration.zig");
+/// How far one time is from another in a single unit, and the English for
+/// it: "9 hours ago", "last week". `DateTime.formatRelative` writes one.
+pub const RelativeTime = @import("relativetime.zig").RelativeTime;
 /// A stretch of the timeline as ISO 8601 writes one: two endpoints, or one
 /// endpoint and a `Duration`, kept in whichever form it was written.
 pub const Interval = @import("interval.zig").Interval;
