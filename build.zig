@@ -241,7 +241,7 @@ pub fn build(b: *std.Build) void {
     // instead: the library reads this at comptime and builds its lookup out
     // of the entries named, and an entry nothing refers to costs a binary
     // nothing. Empty, the default, means all of them.
-    const cldr_options = b.addOptions();
+    const cldr_options = packageOptions(b);
     cldr_options.addOption([]const u8, "locales", cldr_locales);
     module.addImport("cldr_options", cldr_options.createModule());
 
@@ -287,7 +287,7 @@ pub fn build(b: *std.Build) void {
     module.addAnonymousImport("locales", .{ .root_source_file = locales_source });
     module.addAnonymousImport("cldrlocales", .{ .root_source_file = cldr_locales_source });
 
-    const options = b.addOptions();
+    const options = packageOptions(b);
     options.addOption(bool, "no_system_tzdata", no_system_tzdata);
     options.addOption(usize, "fuzz_iterations", fuzz_iterations);
     options.addOption(u32, "big_test_years", big_test_years);
@@ -596,6 +596,26 @@ fn nestedBuild(b: *std.Build, dir: []const u8, system: ?[]const u8) *std.Build.S
     // the build runner to decide it is up to date against.
     run.has_side_effects = true;
     return run;
+}
+
+/// An options step whose generated file belongs to this copy of the package
+/// and no other. Use it for every options module the library imports.
+///
+/// Zig writes an options file to a cache path named by the hash of its
+/// contents. Two releases of this library in one build, each reached through
+/// a different dependency, are separate sets of modules, but where their
+/// options have the same names and values the two files are one file, and Zig
+/// refuses to compile a file that is in two modules: "file exists in modules
+/// 'build_options' and 'build_options0'". So the first thing written is
+/// `b.pkg_hash`, which names the copy and makes the contents differ. It is
+/// the hash rather than the version because two commits between releases have
+/// the same `-dev` version. It is empty when this is the package being built.
+///
+/// Nothing reads the declaration.
+fn packageOptions(b: *std.Build) *std.Build.Step.Options {
+    const options = b.addOptions();
+    options.addOption([]const u8, "package_hash", b.pkg_hash);
+    return options;
 }
 
 /// A source file that fails the build with `message` if anything compiles
